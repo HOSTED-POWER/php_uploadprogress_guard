@@ -1069,18 +1069,26 @@ static void hp_upg_hook_unserialize(HP_UPG_TSRMLS_D)
 	hp_upg_unser_hooked = 1;
 }
 
-static void hp_upg_unhook_unserialize(void)
+/* MSHUTDOWN restores a handler only when the name still resolves to the entry that was hooked. Modules shut
+ * down in reverse load order, so an extension loaded after this one shuts down first, and OPcache 5.5 empties
+ * CG(function_table) there (accel_shutdown: zend_hash_clean, with interned strings on): the cached pointers
+ * then point into freed memory, and writing the original handler back through them corrupted the heap
+ * (valgrind: invalid read and write in hp_upg_unhook_unserialize after accel_shutdown, PHP 5.5.38). */
+#define HP_UPG_STILL_HOOKED(fn, name, hook) \
+	((fn) && HP_UPG_FIND(name) == (fn) && (fn)->internal_function.handler == (hook))
+
+static void hp_upg_unhook_unserialize(HP_UPG_TSRMLS_D)
 {
-	if (hp_upg_unser_fn && hp_upg_unser_fn->internal_function.handler == hp_upg_unserialize) {
+	if (HP_UPG_STILL_HOOKED(hp_upg_unser_fn, "unserialize", hp_upg_unserialize)) {
 		hp_upg_unser_fn->internal_function.handler = hp_upg_orig_unser;
 	}
-	if (hp_upg_sdecode_fn && hp_upg_sdecode_fn->internal_function.handler == hp_upg_session_decode) {
+	if (HP_UPG_STILL_HOOKED(hp_upg_sdecode_fn, "session_decode", hp_upg_session_decode)) {
 		hp_upg_sdecode_fn->internal_function.handler = hp_upg_orig_sdecode;
 	}
-	if (hp_upg_sstart_fn && hp_upg_sstart_fn->internal_function.handler == hp_upg_session_start) {
+	if (HP_UPG_STILL_HOOKED(hp_upg_sstart_fn, "session_start", hp_upg_session_start)) {
 		hp_upg_sstart_fn->internal_function.handler = hp_upg_orig_sstart;
 	}
-	if (hp_upg_sreset_fn && hp_upg_sreset_fn->internal_function.handler == hp_upg_session_reset) {
+	if (HP_UPG_STILL_HOOKED(hp_upg_sreset_fn, "session_reset", hp_upg_session_reset)) {
 		hp_upg_sreset_fn->internal_function.handler = hp_upg_orig_sreset;
 	}
 	hp_upg_unser_fn = hp_upg_sdecode_fn = hp_upg_sstart_fn = hp_upg_sreset_fn = NULL;
@@ -1325,7 +1333,7 @@ static PHP_MINIT_FUNCTION(hp_uploadprogress_guard)
 
 static PHP_MSHUTDOWN_FUNCTION(hp_uploadprogress_guard)
 {
-	hp_upg_unhook_unserialize();
+	hp_upg_unhook_unserialize(HP_UPG_TSRMLS_C);
 #if PHP_VERSION_ID >= 80200
 	hp_upg_sxe_unhook();
 #endif
