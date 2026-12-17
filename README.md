@@ -752,7 +752,7 @@ top of the difference in mechanism.
 
 Every version is published as a [GitHub Release](https://github.com/HOSTED-POWER/php_uploadprogress_guard/releases/latest)
 with one download: `hp_uploadprogress_guard-<version>.zip` (or `.tar.gz`, same content), holding every Linux `.so`
-and Windows DLL, the ini files, the source, `install_guard.sh` and an `INSTALL.txt` with the steps per platform,
+and Windows DLL, the ini files, the source, `install_guard.sh`, `install_guard_rh.sh` and an `INSTALL.txt` with the steps per platform,
 all covered by a `SHA256SUMS` inside. The single files are also in `dist/` on `main`. Watch the repository with
 "Custom > Releases" to be notified of new versions.
 
@@ -841,6 +841,28 @@ install -m 0644 ansible/mods-available-hp_uploadprogress_guard.ini /etc/php/$V/m
 phpenmod -v $V -s ALL hp_uploadprogress_guard      # the ini is just "; priority=20" + "extension=hp_uploadprogress_guard.so" plus commented defaults
 systemctl restart php$V-fpm        # and apache2 if you run mod_php
 ```
+
+### RHEL / Fedora with Remi
+
+`install_guard_rh.sh` does the steps below for every PHP binary on `PATH` (`php` and Remi `php54` through
+`php85`) or only the ones you name with repeated `--php` options. It downloads the module for each version,
+checks it against `SHA256SUMS`, loads it in a separate PHP process first, swaps the `.so` in atomically, and
+installs `20-hp_uploadprogress_guard.ini` only if none is there yet, so settings you set survive updates.
+Without `--reload` it touches no running service: the module is active for the CLI at once and for PHP-FPM /
+Apache after their next reload. With `--reload` it checks PHP-FPM / Apache configuration, reloads gracefully,
+and then checks that the running process has the module loaded. Re-run it to update; `--remove` undoes
+everything. The checksum catches a broken download, not a compromised source: read the script, and pin
+`--ref` to a commit you reviewed.
+
+```sh
+curl -fsSLO https://raw.githubusercontent.com/HOSTED-POWER/php_uploadprogress_guard/main/install_guard_rh.sh
+less install_guard_rh.sh
+sudo bash install_guard_rh.sh --reload                       # or: --php php83, --php php74, --ref <commit>, --remove
+```
+
+Run from an unpacked release bundle, it installs the files next to it and downloads nothing
+(servers without internet access):
+`tar xzf hp_uploadprogress_guard-<version>.tar.gz && sudo bash hp_uploadprogress_guard-<version>/install_guard_rh.sh --reload`.
 
 ### cPanel EA4
 
