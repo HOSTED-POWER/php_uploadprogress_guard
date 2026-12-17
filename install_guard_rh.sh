@@ -50,16 +50,18 @@ php_version() { "$1" -n -r 'echo PHP_MAJOR_VERSION, ".", PHP_MINOR_VERSION;'; }
 ini_dir() { LC_ALL=C "$1" --ini 2>/dev/null | sed -n 's/^Scan for additional .ini files in: *"\{0,1\}\([^"]*\)"\{0,1\}$/\1/p'; } # 8.5 quotes it
 fpm_service() { if [ "$1" = php ]; then echo php-fpm; else echo "$1-php-fpm"; fi; }
 fpm_binary() { if [ "$1" = php ]; then echo /usr/sbin/php-fpm; else echo "/opt/remi/$1/root/usr/sbin/php-fpm"; fi; }
-mod_php() { if [ "$1" = php ]; then echo /usr/lib64/httpd/modules/libphp.so; else echo "/opt/remi/$1/root/usr/lib64/httpd/modules/libphp.so"; fi; }
+mod_php_dir() { if [ "$1" = php ]; then echo /usr/lib64/httpd/modules; else echo "/opt/remi/$1/root/usr/lib64/httpd/modules"; fi; }
 apache_parent() {
 	local p
 	p=$(cat /run/httpd/httpd.pid 2>/dev/null || true)
 	if [ -n "$p" ] && [ -d "/proc/$p" ]; then echo "$p"; else pgrep -o -x httpd || true; fi
 }
 apache_runs() { # apache_runs <php>: the running httpd has the mod_php of that PHP loaded
-	local pid
+	local pid dir
 	pid=$(apache_parent)
-	[ -n "$pid" ] && awk -v lib="$(mod_php "$1")" '$6 == lib { found = 1 } END { exit !found }' "/proc/$pid/maps" 2>/dev/null
+	[ -n "$pid" ] || return 1
+	dir="$(mod_php_dir "$1")/"
+	awk -v dir="$dir" 'index($6, dir) == 1 && $6 ~ /\/libphp[0-9]*\.so$/ { found = 1 } END { exit !found }' "/proc/$pid/maps" 2>/dev/null
 }
 
 if [ ${#PHPS[@]} -eq 0 ]; then
