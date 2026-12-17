@@ -275,6 +275,22 @@ module closes their published attack routes (with the one difference noted under
   hp_uploadprogress_guard` shows `SimpleXML GC double-free workaround (php-src#24488) => active` on the
   affected releases and `not needed (this PHP release)` elsewhere, including 8.4.28 and 8.5.13 (since v3.3.0).
 
+**v3.3.2** (17 December): no more write to freed memory at process exit on PHP 5.4 to 7.1 with OPcache
+([#32](https://github.com/HOSTED-POWER/php_uploadprogress_guard/issues/32), patch by Marcelo Coelho).
+
+* At module shutdown the module puts back the original `unserialize()`, `session_decode()`, `session_start()`
+  and `session_reset()` handlers through the function entries it hooked at startup. Modules shut down in
+  reverse load order, and on PHP 5.4 to 7.1 (non-ZTS, `opcache.interned_strings_buffer` above 0, the
+  default) OPcache's shutdown has already emptied the function table by then, so 3.3.1 read and wrote 8 bytes
+  of freed memory at the exit of every PHP process with OPcache on (CLI, CGI, the PHP-FPM master). Usually
+  silent; depending on the allocator it could crash the process during shutdown. Not reachable by requests.
+* The module now looks each name up again and restores a handler only when it still resolves to the entry it
+  hooked. Nothing changes at request time. PHP 7.2 and later were not affected.
+
+Tested with valgrind (memcheck), CLI with the module loaded before OPcache: 5.6, 7.0 and 7.1 report 8 invalid
+reads and writes in `hp_upg_unhook_unserialize` with 3.3.1 and none with 3.3.2; 7.4 and 8.4 give identical
+results with both versions.
+
 **v3.3.1** (19 November): CVE-2026-126714, the last critical advisory of PHP's 19 November release.
 
 * The `files` session handler decides whether to truncate a session file before writing by comparing the new

@@ -127,7 +127,7 @@ extern void hp_upg_sym_delayed_oom(void) __asm__("zend_handle_delayed_oom") __at
 extern void hp_upg_sym_safe_error_ex(void) __asm__("zend_mm_safe_error_ex") __attribute__((weak));
 #endif
 
-#define HP_MPG_VERSION "3.3.1"
+#define HP_MPG_VERSION "3.3.2"
 #define HP_MPG_NAME "hp_uploadprogress_guard"
 
 /* thread-safe (ZTS) builds, PHP 7+: per-thread globals cache (no-op on NTS) */
@@ -1070,10 +1070,10 @@ static void hp_upg_hook_unserialize(HP_UPG_TSRMLS_D)
 }
 
 /* MSHUTDOWN restores a handler only when the name still resolves to the entry that was hooked. Modules shut
- * down in reverse load order, so an extension loaded after this one shuts down first, and OPcache 5.5 empties
- * CG(function_table) there (accel_shutdown: zend_hash_clean, with interned strings on): the cached pointers
- * then point into freed memory, and writing the original handler back through them corrupted the heap
- * (valgrind: invalid read and write in hp_upg_unhook_unserialize after accel_shutdown, PHP 5.5.38). */
+ * down in reverse load order, so an extension loaded after this one shuts down first, and OPcache on PHP 5.4 to
+ * 7.1 empties CG(function_table) there (accel_shutdown: zend_hash_clean, non-ZTS, interned strings on): the
+ * cached pointers then point into freed memory, and writing the original handler back through them corrupted
+ * the heap (valgrind: invalid read and write in hp_upg_unhook_unserialize after accel_shutdown; issue #32). */
 #define HP_UPG_STILL_HOOKED(fn, name, hook) \
 	((fn) && HP_UPG_FIND(name) == (fn) && (fn)->internal_function.handler == (hook))
 
