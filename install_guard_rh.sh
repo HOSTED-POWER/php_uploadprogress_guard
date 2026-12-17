@@ -96,7 +96,7 @@ reload_services() { # reload_services present|absent
 	}
 	fpm_master() { # fpm_master <service>: the live master of that php-fpm service
 		local p
-		p=$(systemctl show -p MainPID --value "$1" 2>/dev/null || true)
+		p=$(systemctl show -p MainPID "$1" 2>/dev/null | cut -d= -f2)
 		if [ -n "$p" ] && [ "$p" != 0 ] && [ -d "/proc/$p" ]; then echo "$p"; fi
 	}
 	wait_state() { # wait_state <lookup> [arg]: up to 10 s, looking the pid up again each time
